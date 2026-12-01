@@ -37,6 +37,7 @@ locals {
 }
 
 data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
 
 resource "aws_s3_bucket" "layer" {
   for_each      = local.buckets
@@ -359,7 +360,23 @@ resource "aws_athena_workgroup" "crime" {
     bytes_scanned_cutoff_per_query     = var.query_cutoff_bytes
 
     result_configuration {
-      output_location = "s3://${aws_s3_bucket.layer["refined"].id}/athena-results/"
+      output_location = "s3://${aws_s3_bucket.layer["refined"].id}/athena-results/admin/"
+    }
+  }
+}
+
+resource "aws_athena_workgroup" "consumer" {
+  for_each      = toset(["analyst", "manager"])
+  name          = "${var.workgroup_name}-${each.key}"
+  force_destroy = true
+
+  configuration {
+    enforce_workgroup_configuration    = true
+    publish_cloudwatch_metrics_enabled = true
+    bytes_scanned_cutoff_per_query     = var.query_cutoff_bytes
+
+    result_configuration {
+      output_location = "s3://${aws_s3_bucket.layer["refined"].id}/athena-results/${each.key}/"
     }
   }
 }
@@ -401,14 +418,15 @@ resource "aws_lakeformation_resource" "layer" {
 }
 
 resource "aws_iam_policy" "consumer" {
-  name = "eda262-g04-crime-av2-consulta"
+  for_each = toset(["analyst", "manager"])
+  name     = "eda262-g04-crime-av2-consulta-${each.key}"
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
         Effect   = "Allow"
         Action   = ["athena:StartQueryExecution", "athena:GetQueryExecution", "athena:GetQueryResults", "athena:StopQueryExecution", "athena:GetWorkGroup"]
-        Resource = [aws_athena_workgroup.crime.arn]
+        Resource = [aws_athena_workgroup.consumer[each.key].arn]
       },
       {
         Effect   = "Allow"
@@ -423,12 +441,20 @@ resource "aws_iam_policy" "consumer" {
       {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
-        Resource = ["${aws_s3_bucket.layer["refined"].arn}/athena-results/*"]
+        Resource = ["${aws_s3_bucket.layer["refined"].arn}/athena-results/${each.key}/*"]
       },
       {
         Effect   = "Allow"
-        Action   = ["s3:ListBucket", "s3:GetBucketLocation"]
+        Action   = ["s3:GetBucketLocation"]
         Resource = [aws_s3_bucket.layer["refined"].arn]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = [aws_s3_bucket.layer["refined"].arn]
+        Condition = {
+          StringLike = { "s3:prefix" = ["athena-results/${each.key}/", "athena-results/${each.key}/*"] }
+        }
       },
     ]
   })
@@ -450,10 +476,49 @@ resource "aws_iam_role" "consumer" {
 resource "aws_iam_role_policy_attachment" "consumer" {
   for_each   = toset(["analyst", "manager"])
   role       = aws_iam_role.consumer[each.key].name
-  policy_arn = aws_iam_policy.consumer.arn
+  policy_arn = aws_iam_policy.consumer[each.key].arn
+}
+
+# Provider AWS 5.x omits empty default permissions on CreateDatabase. Configure
+# only this project's databases/tables instead of overwriting account-wide LF
+# settings or administrators. Re-run when a catalog resource is replaced.
+resource "terraform_data" "lakeformation_access" {
+  triggers_replace = [
+    filesha256("${path.module}/scripts/configure_lakeformation.py"),
+    data.aws_caller_identity.current.account_id,
+    data.aws_region.current.name,
+    local.databases,
+    aws_glue_catalog_table.raw.name,
+    aws_glue_catalog_table.trusted.name,
+    aws_glue_catalog_table.refined.name,
+  ]
+
+  provisioner "local-exec" {
+    command = "python3 \"$LF_CONFIGURATION_SCRIPT\""
+    environment = {
+      LF_CONFIGURATION_SCRIPT = "${path.module}/scripts/configure_lakeformation.py"
+      LF_CATALOG_ID           = data.aws_caller_identity.current.account_id
+      LF_REGION               = data.aws_region.current.name
+      LF_TABLES = jsonencode({
+        (aws_glue_catalog_database.layer["raw"].name)     = aws_glue_catalog_table.raw.name
+        (aws_glue_catalog_database.layer["trusted"].name) = aws_glue_catalog_table.trusted.name
+        (aws_glue_catalog_database.layer["refined"].name) = aws_glue_catalog_table.refined.name
+      })
+    }
+  }
+
+  lifecycle {
+    replace_triggered_by = [
+      aws_glue_catalog_database.layer,
+      aws_glue_catalog_table.raw,
+      aws_glue_catalog_table.trusted,
+      aws_glue_catalog_table.refined,
+    ]
+  }
 }
 
 resource "aws_lakeformation_permissions" "database" {
+  depends_on = [terraform_data.lakeformation_access]
   for_each = {
     "analyst-trusted" = ["analyst", "trusted"]
     "analyst-refined" = ["analyst", "refined"]
@@ -465,6 +530,7 @@ resource "aws_lakeformation_permissions" "database" {
 }
 
 resource "aws_lakeformation_permissions" "analyst_trusted" {
+  depends_on  = [terraform_data.lakeformation_access]
   principal   = aws_iam_role.consumer["analyst"].arn
   permissions = ["SELECT", "DESCRIBE"]
   table {
@@ -474,6 +540,7 @@ resource "aws_lakeformation_permissions" "analyst_trusted" {
 }
 
 resource "aws_lakeformation_permissions" "analyst_refined" {
+  depends_on  = [terraform_data.lakeformation_access]
   principal   = aws_iam_role.consumer["analyst"].arn
   permissions = ["SELECT", "DESCRIBE"]
   table {
@@ -483,6 +550,7 @@ resource "aws_lakeformation_permissions" "analyst_refined" {
 }
 
 resource "aws_lakeformation_permissions" "manager_refined" {
+  depends_on  = [terraform_data.lakeformation_access]
   principal   = aws_iam_role.consumer["manager"].arn
   permissions = ["SELECT", "DESCRIBE"]
   table {

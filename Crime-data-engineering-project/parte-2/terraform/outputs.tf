@@ -14,3 +14,9 @@ output "role_manager" { value = module.platform.role_manager }
 output "years" { value = var.years }
 output "query_target_bytes" { value = var.query_target_bytes }
 output "query_cutoff_bytes" { value = var.query_cutoff_bytes }
+
+output "consumer_workgroups" { value = module.platform.consumer_workgroups }
+output "consumer_result_prefixes" { value = module.platform.consumer_result_prefixes }
+output "admin_result_prefix" { value = module.platform.admin_result_prefix }
+output "consumer_policy_documents" { value = module.platform.consumer_policy_documents }
+output "cleanup_inventory" { value = module.platform.cleanup_inventory }

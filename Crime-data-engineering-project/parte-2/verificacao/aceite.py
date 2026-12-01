@@ -69,8 +69,25 @@ def context():
 def workspace():
     require(os.getenv("TF_VAR_region", config["region"]) == config["region"], "região divergente")
     require(tf("workspace", "show") == "av2", "workspace diferente de av2")
-    require(int(tf("output", "-raw", "query_target_bytes")) == config["query_target_bytes"],
-            "state diverge do inventário")
+    data_dir = Path(os.getenv("TF_DATA_DIR", ".terraform"))
+    if not data_dir.is_absolute():
+        data_dir = TF / data_dir
+    backend = json.loads((data_dir / "terraform.tfstate").read_text())["backend"]
+    expected = {"bucket": config["state_bucket"], "region": config["region"],
+                "dynamodb_table": config["lock_table"], "key": "av2/crime/terraform.tfstate"}
+    actual = backend.get("config", {})
+    require(backend.get("type") == "s3"
+            and all(actual.get(key) == value for key, value in expected.items())
+            and actual.get("encrypt") is True
+            and actual.get("workspace_key_prefix", "env:") == "env:",
+            "backend inicializado difere do inventário do deploy")
+    outputs = {name: item["value"] for name, item in json.loads(tf("output", "-json")).items()}
+    for key in ("raw_bucket", "trusted_bucket", "refined_bucket", "workgroup", "job",
+                "query_target_bytes", "consumer_workgroups", "cleanup_inventory"):
+        require(key in config and outputs.get(key) == config[key], f"state diverge do inventário: {key}")
+    s3_tags(config["state_bucket"])
+    lock = aws("dynamodb", "describe-table", "--table-name", config["lock_table"])["Table"]
+    check_tags(aws("dynamodb", "list-tags-of-resource", "--resource-arn", lock["TableArn"])["Tags"])
 
 
 def catalog():
@@ -89,6 +106,15 @@ def catalog():
         require(TAGS.items() <= actual_tags.items(), f"tags divergentes no banco {layer}")
         table = aws("glue", "get-table", "--database-name", database, "--name", table_name)["Table"]
         require(table["Parameters"]["classification"] == classification, f"formato incorreto em {layer}")
+        require(not any(item.get("Principal", {}).get("DataLakePrincipalIdentifier") == "IAM_ALLOWED_PRINCIPALS"
+                        for item in database_data.get("CreateTableDefaultPermissions", [])),
+                f"banco {layer} ainda concede acesso IAM padrão às tabelas")
+        for resource in ({"Database": {"Name": database}},
+                         {"Table": {"DatabaseName": database, "Name": table_name}}):
+            grants = aws("lakeformation", "list-permissions", "--resource", json.dumps(resource))
+            require(not any(item["Principal"]["DataLakePrincipalIdentifier"] == "IAM_ALLOWED_PRINCIPALS"
+                            for item in grants.get("PrincipalResourcePermissions", [])),
+                    f"{layer} ainda permite IAM_ALLOWED_PRINCIPALS")
         require(table["PartitionKeys"] == [{"Name": "ano", "Type": "int", "Comment": table["PartitionKeys"][0].get("Comment", "")}],
                 f"partição incorreta em {layer}")
         parts = aws("glue", "get-partitions", "--database-name", database,
@@ -102,6 +128,16 @@ def catalog():
     require(refined["Parameters"]["grao"] == "uma linha por UF e ano", "grão refined divergente")
     require(refined["Parameters"]["meta_custo"] ==
             f"até {config['query_target_bytes']} bytes por consulta anual", "meta de custo divergente")
+
+    groups = {"admin": config["workgroup"], **config["consumer_workgroups"]}
+    for role, name in groups.items():
+        group = aws("athena", "get-work-group", "--work-group", name)["WorkGroup"]
+        settings = group["Configuration"]
+        expected = f"s3://{config['refined_bucket']}/athena-results/{role}/"
+        require(group["State"] == "ENABLED" and settings["EnforceWorkGroupConfiguration"]
+                and settings["BytesScannedCutoffPerQuery"] == config["query_cutoff_bytes"]
+                and settings["ResultConfiguration"]["OutputLocation"] == expected,
+                f"workgroup {role} não impõe teto e prefixo de resultados exclusivo")
 
 
 def sha256(path):
@@ -153,11 +189,11 @@ def role_environment(role_arn):
     return env
 
 
-def query(label, sql, env=None, expect_success=True):
+def query(label, sql, env=None, expect_success=True, workgroup=None):
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     query_id = aws(
         "athena", "start-query-execution",
-        "--work-group", config["workgroup"],
+        "--work-group", workgroup or config["workgroup"],
         "--query-string", sql,
         "--result-reuse-configuration", '{"ResultReuseByAgeConfiguration":{"Enabled":false}}',
         env=env,
@@ -172,6 +208,11 @@ def query(label, sql, env=None, expect_success=True):
         raise ValueError(f"timeout na consulta {query_id}")
 
     state = run["Status"]["State"]
+    # Preservar o motivo das negações e metadados de cada execução para auditoria.
+    folder = EVIDENCE / "consultas-av2"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{label}-{query_id}.json").write_text(
+        json.dumps(run, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if expect_success:
         require(state == "SUCCEEDED", f"consulta {label} terminou em {state}: {run['Status']}")
     else:
@@ -251,12 +292,37 @@ def access_control():
         ("manager-raw", manager, config["database_raw"], config["table_raw"], False),
     ]
     results = []
+    allowed_runs = {}
     for label, env, database, table, allowed in checks:
+        role = label.split("-", 1)[0]
         run, _ = query(label, f'SELECT count(*) AS linhas FROM "{database}"."{table}" WHERE ano = {year}',
-                       env=env, expect_success=allowed)
+                       env=env, expect_success=allowed, workgroup=config["consumer_workgroups"][role])
+        if allowed:
+            allowed_runs[label] = run
         results.append({"teste": label, "esperado": "permitido" if allowed else "negado",
                         "estado": run["Status"]["State"], "id": run["QueryExecutionId"]})
+    # Uma negação no catálogo não basta se o CSV de outro principal continuar legível.
+    admin_run, _ = query("admin-result-probe", "SELECT 'isolamento-admin' AS resultado")
+    for label, env, run in (("manager-resultado-trusted", manager, allowed_runs["analyst-trusted"]),
+                            ("analyst-resultado-admin", analyst, admin_run)):
+        denied_result_object(run["ResultConfiguration"]["OutputLocation"], env)
+        results.append({"teste": label, "esperado": "negado", "estado": "AccessDenied",
+                        "id": run["QueryExecutionId"]})
     (EVIDENCE / "acesso-camadas.json").write_text(json.dumps(results, indent=2) + "\n")
+
+
+def denied_result_object(location, env):
+    require(location.startswith("s3://"), "localização de resultado inválida")
+    bucket, key = location[5:].split("/", 1)
+    with tempfile.TemporaryDirectory() as directory:
+        try:
+            aws("s3api", "get-object", "--bucket", bucket, "--key", key,
+                Path(directory) / "resultado.csv", env=env)
+        except AwsError as error:
+            require(error.code in ("AccessDenied", "403"),
+                    f"negação S3 não foi causada por acesso: {error}")
+        else:
+            raise ValueError("resultado de outra camada ficou acessível pelo S3")
 
 
 def snapshot(name, compare):
@@ -305,9 +371,22 @@ def destroyed():
                "--expected-bucket-owner", config["account"])
     for database in (config["database_raw"], config["database_trusted"], config["database_refined"]):
         absent("EntityNotFoundException", "glue", "get-database", "--name", database)
-    absent("EntityNotFoundException", "dynamodb", "describe-table", "--table-name", config["lock_table"])
+    absent("ResourceNotFoundException", "dynamodb", "describe-table", "--table-name", config["lock_table"])
     workgroups = aws("athena", "list-work-groups")["WorkGroups"]
-    require(config["workgroup"] not in {item["Name"] for item in workgroups}, "workgroup ainda presente")
+    cleanup = config["cleanup_inventory"]
+    require(not set(cleanup["workgroups"]) & {item["Name"] for item in workgroups},
+            "workgroup ainda presente")
+    absent("EntityNotFoundException", "glue", "get-job", "--job-name", cleanup["job"])
+    for name in cleanup["role_names"]:
+        absent("NoSuchEntity", "iam", "get-role", "--role-name", name)
+    for arn in cleanup["policy_arns"]:
+        absent("NoSuchEntity", "iam", "get-policy", "--policy-arn", arn)
+    registered = aws("lakeformation", "list-resources").get("ResourceInfoList", [])
+    require(not set(cleanup["lakeformation_resources"]) & {item["ResourceArn"] for item in registered},
+            "registro Lake Formation ainda presente")
+    for name in cleanup.get("log_groups", []):
+        groups = aws("logs", "describe-log-groups", "--log-group-name-prefix", name).get("logGroups", [])
+        require(name not in {item["logGroupName"] for item in groups}, "log group ainda presente")
 
 
 def run_checks(checks):

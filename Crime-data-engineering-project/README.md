@@ -29,7 +29,7 @@ O download valida os hashes de `parte-1/dados/originais.sha256`. O marcador `~` 
 
 ## Provisionar a AV2
 
-Pré-requisitos são Terraform 1.5 ou superior, AWS CLI v2 e credenciais para S3, DynamoDB, Glue, Athena, IAM, STS e Lake Formation em `us-east-1`.
+Pré-requisitos são Terraform 1.11 ou superior, AWS CLI v2 e credenciais para S3, DynamoDB, Glue, Athena, IAM, STS e Lake Formation em `us-east-1`.
 
 ```bash
 export AWS_REGION=us-east-1
@@ -63,9 +63,9 @@ O atalho `./parte-2/executar.sh` executa essa sequência. O job substitui soment
 ./verificacao/verifica.sh
 ```
 
-O aceite confere workspace, backend, tags, catálogo, schema, formatos, partições, checksums da raw e um Parquet corrente por partição. Depois compara as contagens trusted e os resultados refined com a referência local, mede bytes e custo e assume os papéis `analyst` e `manager` para provar permissões e negações por camada.
+O aceite confere bucket/chave/região/lock/criptografia do backend, inventário, workspace, tags, catálogo, formatos, partições, checksums da raw e um Parquet corrente por partição. Compara contagens trusted e resultados refined com a referência local, mede bytes e custo e assume `analyst` e `manager` em workgroups próprios. Além das seis consultas de acesso, exige `AccessDenied` ao tentar ler resultados S3 de outro perfil. Negações por credencial expirada ou objeto ausente falham o teste.
 
-Medições finais de 27/11/2026:
+Medições históricas de 27/11/2026 (anteriores às correções de 01/12):
 
 - 2.290.260 linhas na trusted e 81 linhas na refined.
 - 370, 378 e 376 bytes lidos nas consultas refined anuais.
@@ -85,4 +85,32 @@ O destroy remove os buckets versionados, catálogos, job, workgroup, papéis, pe
 
 ## Entrega
 
-O PDF `apresentacao-parte-2-g04.pdf` e o roteiro em `parte-2/apresentacao/roteiro.md` usam as medições desta execução. A entrega oficial deve usar o repositório `eda262-projeto-g04`, branch `main` e tag `av2-entrega`.
+O PDF está em `parte-2/apresentacao/apresentacao-parte-2-g04.pdf`, com sete slides, Arial e as medições históricas identificadas. O roteiro em `parte-2/apresentacao/roteiro.md` prevê 4 min 50 s. O slide 6 sinaliza a validação AWS ainda pendente da revisão. Para regenerar:
+
+```bash
+python parte-2/apresentacao/gerar_pdf.py --font-dir /caminho/das/fontes/Arial
+```
+
+A pasta de fontes precisa conter `Arial.ttf` e `Arial Bold.ttf` (macOS: `/System/Library/Fonts/Supplemental`). A entrega oficial deve usar o repositório `eda262-projeto-g04`, branch `main` e tag `av2-entrega`, após finalizar o aceite.
+
+## Revisão de conformidade de 01/12/2026
+
+As correções estão no código da branch. A aplicação na AWS foi bloqueada pela revisão automática antes do apply e depende de autorização específica. As evidências de novembro continuam como histórico, sem comprovar estas mudanças:
+
+- Três workgroups separam resultados em `athena-results/admin/`, `analyst/` e `manager/`. Cada consumidor só lê/escreve seu próprio prefixo.
+- O apply usa `terraform_data` e `configure_lakeformation.py` para remover `IAM_ALLOWED_PRINCIPALS` somente dos três bancos/tabelas deste projeto. Preserva administradores, configuração da conta e demais concessões. Requer `glue:UpdateDatabase` e permissões LF de listar/revogar/conceder no projeto.
+- Glue e referência local usam o mesmo parser `QUOTE_NONE`, preservando vírgulas, barras, aspas, nulos e repetições. A validação rejeita mês ausente/incoerente e valores malformados.
+- Os scripts usam `mktemp` portátil em macOS e Linux. O pós-destroy inclui job Glue, papéis/políticas IAM, três workgroups e registros LF. Grupos CloudWatch compartilhados do Glue não são apagados.
+
+Validação local:
+
+```bash
+python -m unittest discover -s verificacao -p 'test_*.py' -v
+python -m unittest discover -s parte-2/verificacao -p 'test_*.py' -v
+terraform -chdir=parte-2/terraform init -backend=false
+terraform -chdir=parte-2/terraform validate
+terraform -chdir=parte-2/terraform test
+terraform fmt -check -recursive parte-2/terraform
+```
+
+O teste Terraform executa somente `plan` com AWS simulada. Depois de autorizar a aplicação, execute o deploy para regenerar `.av2/inventario.json`, repita o job completo, a reexecução e o backfill, e rode o aceite ampliado. Antes do envio, registre também o pós-destroy e atualize o PDF com as evidências finais.

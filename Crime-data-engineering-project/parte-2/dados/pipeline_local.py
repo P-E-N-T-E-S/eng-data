@@ -1,17 +1,19 @@
 """Gera e valida localmente as partições Parquet da AV2."""
 
 import argparse
-import csv
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "terraform/modules/platform/scripts"))
+from pipeline_crime import COUNT_COLUMNS, PHYSICAL_COLUMNS, parse_raw_records
+
+
 YEARS = (2024, 2025, 2026)
-COUNT_COLUMNS = ["feminino", "masculino", "nao_informado", "total_vitima", "total"]
-NULL_TOKEN = "~"
 
 
 def sha256(path):
@@ -23,22 +25,15 @@ def sha256(path):
 
 
 def read_raw(path, year):
-    frame = pd.read_csv(
-        path,
-        quoting=csv.QUOTE_NONE,
-        escapechar="\\",
-        na_values=[NULL_TOKEN],
-        keep_default_na=False,
-        low_memory=False,
-        parse_dates=["data_referencia"],
-    )
-    if frame["data_referencia"].isna().any() or set(frame["data_referencia"].dt.year) != {year}:
-        raise ValueError(f"datas inválidas na partição {year}")
-    if not frame["mes"].between(1, 12).all():
-        raise ValueError(f"meses inválidos na partição {year}")
+    with path.open(encoding="utf-8", newline="") as stream:
+        frame = pd.DataFrame.from_records(parse_raw_records(stream, year), columns=PHYSICAL_COLUMNS)
+    frame["data_referencia"] = pd.to_datetime(frame["data_referencia"])
     for column in COUNT_COLUMNS:
         frame[column] = frame[column].astype("Int32")
-    frame["mes"] = frame["mes"].astype("Int8")
+    frame["mes"] = frame["mes"].astype("Int32")
+    frame["total_peso"] = frame["total_peso"].astype("Float64")
+    for column in ("uf", "municipio", "evento", "agente", "arma", "faixa_etaria", "abrangencia"):
+        frame[column] = frame[column].astype("string")
     return frame
 
 

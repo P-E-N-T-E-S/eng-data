@@ -53,3 +53,14 @@ O Terraform provisiona os três buckets, os bancos e tabelas Glue, as partiçõe
 O bucket trusted da AV1 foi preservado e transferido para o state da AV2. O prefixo CSV `crime/` continua atendendo a AV1, enquanto a AV2 escreve Parquet em `crime_parquet/`. O state da AV1 permaneceu versionado no S3 e ganhou uma cópia de segurança local antes da migração.
 
 O `destroy.sh` remove a AV2, o bucket compartilhado trusted, o backend dedicado e executa a verificação pós-destroy. A prova destrutiva fica para depois da apresentação, pois a infraestrutura ativa é necessária para a demonstração.
+
+
+## Revisão de conformidade — 01/12/2026
+
+As medições acima pertencem à execução de novembro. A revisão acrescenta isolamento de resultados por workgroup e prefixo S3 para administrador, analista e gerente, eliminando a leitura cruzada de CSVs de consultas. A configuração LF restringe somente os bancos e tabelas do projeto, com remoção de `IAM_ALLOWED_PRINCIPALS`, sem redefinir administradores nem configurações globais da conta.
+
+O contrato CSV permanece `QUOTE_NONE` com barra invertida como escape. O Glue agora usa o mesmo parser da referência local, com validação explícita dos 15 campos, data, mês obrigatório/coerente e tipos numéricos. Registros repetidos, contagens nulas e zeros permanecem distintos.
+
+O aceite passa a conferir o backend S3 efetivamente inicializado e os identificadores do inventário antes de operar. O pós-destroy consulta também job Glue, IAM e registros LF. O teste de acesso inclui duas negações de `GetObject` em resultados de outros perfis, além das seis consultas LF. A revisão automática bloqueou a aplicação do plano no ambiente AWS ativo, antes de qualquer apply; estes novos testes AWS e a prova destrutiva continuam pendentes. Não interpretar os logs antigos como comprovação da revisão.
+
+O PDF e seu gerador reproduzível estão em `parte-2/apresentacao/`. A revisão local e o plano pendente estão descritos no README e em `evidencias/revisao-conformidade-2026-12-01.json`.

@@ -22,6 +22,6 @@ log_command() {
   local prefix="$1" log
   shift
   mkdir -p "$PROJETO/evidencias"
-  log="$(mktemp --suffix=.txt "$PROJETO/evidencias/$prefix-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
+  log="$(mktemp "$PROJETO/evidencias/$prefix-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
   "$@" 2>&1 | tee "$log"
 }
