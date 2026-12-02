@@ -79,7 +79,7 @@ def workspace():
     require(backend.get("type") == "s3"
             and all(actual.get(key) == value for key, value in expected.items())
             and actual.get("encrypt") is True
-            and actual.get("workspace_key_prefix", "env:") == "env:",
+            and (actual.get("workspace_key_prefix") or "env:") == "env:",
             "backend inicializado difere do inventário do deploy")
     outputs = {name: item["value"] for name, item in json.loads(tf("output", "-json")).items()}
     for key in ("raw_bucket", "trusted_bucket", "refined_bucket", "workgroup", "job",

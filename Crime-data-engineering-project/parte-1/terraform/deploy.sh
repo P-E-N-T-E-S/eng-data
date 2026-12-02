@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/ambiente.sh"
 cd "$TF_DIR"
-terraform init -input=false -backend-config="bucket=$TF_VAR_state_bucket" \
+terraform init -input=false -reconfigure -backend-config="bucket=$TF_VAR_state_bucket" \
   -backend-config="region=$AWS_REGION" -backend-config="dynamodb_table=$TF_VAR_lock_table"
 terraform workspace select -or-create av1
 log_terraform deploy terraform apply -no-color "$@"
