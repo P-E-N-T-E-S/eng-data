@@ -1,0 +1,70 @@
+{
+  "data": "2026-12-01",
+  "status": "nao_aplicado_requer_aprovacao",
+  "terraform_version": "1.16.0",
+  "mudancas": [
+    {
+      "recurso": "module.platform.aws_athena_workgroup.consumer[\"analyst\"]",
+      "acoes": [
+        "create"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_athena_workgroup.consumer[\"manager\"]",
+      "acoes": [
+        "create"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_athena_workgroup.crime",
+      "acoes": [
+        "update"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_iam_policy.consumer",
+      "acoes": [
+        "delete"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_iam_policy.consumer[\"analyst\"]",
+      "acoes": [
+        "create"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_iam_policy.consumer[\"manager\"]",
+      "acoes": [
+        "create"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_iam_role_policy_attachment.consumer[\"analyst\"]",
+      "acoes": [
+        "delete",
+        "create"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_iam_role_policy_attachment.consumer[\"manager\"]",
+      "acoes": [
+        "delete",
+        "create"
+      ]
+    },
+    {
+      "recurso": "module.platform.aws_s3_object.pipeline",
+      "acoes": [
+        "update"
+      ]
+    },
+    {
+      "recurso": "module.platform.terraform_data.lakeformation_access",
+      "acoes": [
+        "create"
+      ]
+    }
+  ],
+  "observacao": "Plano bloqueado pela revisão automática antes do apply. A infraestrutura AWS permanece sem estas correções."
+}

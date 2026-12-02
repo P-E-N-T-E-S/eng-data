@@ -1,0 +1,69 @@
+{
+  "data": "2026-12-01",
+  "branch": "av2",
+  "checks": {
+    "aceite_av1": {
+      "status": "PASSA",
+      "saida": "test_ausencia_exige_erro_especifico (test_aceite.AceiteTest.test_ausencia_exige_erro_especifico) ... ok\ntest_backend_com_lock_ou_outra_chave (test_aceite.AceiteTest.test_backend_com_lock_ou_outra_chave) ... ok\ntest_consulta_larga_exige_motivo_do_teto (test_aceite.AceiteTest.test_consulta_larga_exige_motivo_do_teto) ... ok\ntest_custo_minimo_e_arredondamento (test_aceite.AceiteTest.test_custo_minimo_e_arredondamento) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.001s\n\nOK\n"
+    },
+    "aceite_pipeline_lakeformation_av2": {
+      "status": "PASSA",
+      "saida": "Lake Formation restricted to explicit grants: eda262_g04_crime_raw.crime\nLake Formation restricted to explicit grants: eda262_g04_crime_raw.crime\nLake Formation restricted to explicit grants: eda262_g04_crime_refined.homicidios_uf\nLake Formation restricted to explicit grants: eda262_g04_crime_trusted.crime\nLake Formation restricted to explicit grants: eda262_g04_crime_raw.crime\nLake Formation restricted to explicit grants: eda262_g04_crime_refined.homicidios_uf\nLake Formation restricted to explicit grants: eda262_g04_crime_trusted.crime\nLake Formation restricted to explicit grants: eda262_g04_crime_raw.crime\nLake Formation restricted to explicit grants: eda262_g04_crime_refined.homicidios_uf\nLake Formation restricted to explicit grants: eda262_g04_crime_trusted.crime\ntest_cleanup_does_not_hide_expired_credentials (test_aceite_av2.CleanupTest.test_cleanup_does_not_hide_expired_credentials) ... ok\ntest_cleanup_fails_for_orphans (test_aceite_av2.CleanupTest.test_cleanup_fails_for_orphans) ... ok\ntest_complete_cleanup_checks_all_resource_classes (test_aceite_av2.CleanupTest.test_complete_cleanup_checks_all_resource_classes) ... ok\ntest_context_accepts_matching_backend_and_inventory (test_aceite_av2.ContextTest.test_context_accepts_matching_backend_and_inventory) ... ok\ntest_context_rejects_each_wrong_backend_field (test_aceite_av2.ContextTest.test_context_rejects_each_wrong_backend_field) ... ok\ntest_context_rejects_other_state_with_same_query_target (test_aceite_av2.ContextTest.test_context_rejects_other_state_with_same_query_target) ... ok\ntest_getobject_success_is_security_failure (test_aceite_av2.ResultIsolationTest.test_getobject_success_is_security_failure) ... ok\ntest_only_access_denied_proves_isolation (test_aceite_av2.ResultIsolationTest.test_only_access_denied_proves_isolation) ... ok\ntest_access_denied_is_propagated_without_later_mutations (test_lakeformation_config.LakeFormationConfigurationTests.test_access_denied_is_propagated_without_later_mutations) ... ok\ntest_account_mismatch_blocks_all_mutations (test_lakeformation_config.LakeFormationConfigurationTests.test_account_mismatch_blocks_all_mutations) ... ok\ntest_cli_error_is_not_interpreted_as_missing_grants (test_lakeformation_config.LakeFormationConfigurationTests.test_cli_error_is_not_interpreted_as_missing_grants) ... ok\ntest_missing_default_list_is_explicitly_cleared (test_lakeformation_config.LakeFormationConfigurationTests.test_missing_default_list_is_explicitly_cleared) ... ok\ntest_removes_only_project_iam_bypasses_and_preserves_other_settings (test_lakeformation_config.LakeFormationConfigurationTests.test_removes_only_project_iam_bypasses_and_preserves_other_settings) ... ok\ntest_second_execution_is_idempotent (test_lakeformation_config.LakeFormationConfigurationTests.test_second_execution_is_idempotent) ... ok\ntest_refined_is_deterministic (test_local.LocalPipelineTest.test_refined_is_deterministic) ... ok\ntest_refined_uses_state_scope_and_preserves_missing_month (test_local.LocalPipelineTest.test_refined_uses_state_scope_and_preserves_missing_month) ... ok\ntest_actual_converter_roundtrip_preserves_text_null_zero_and_duplicates (test_local.RawContractTest.test_actual_converter_roundtrip_preserves_text_null_zero_and_duplicates) ... ok\ntest_glue_parser_rejects_extra_fields_instead_of_truncating (test_local.RawContractTest.test_glue_parser_rejects_extra_fields_instead_of_truncating) ... ok\ntest_glue_parser_rejects_invalid_types_and_dates (test_local.RawContractTest.test_glue_parser_rejects_invalid_types_and_dates) ... ok\ntest_glue_parser_rejects_missing_invalid_or_inconsistent_month (test_local.RawContractTest.test_glue_parser_rejects_missing_invalid_or_inconsistent_month) ... ok\ntest_null_counts_stay_missing_in_refined (test_local.RawContractTest.test_null_counts_stay_missing_in_refined) ... ok\n\n----------------------------------------------------------------------\nRan 21 tests in 0.058s\n\nOK\n"
+    },
+    "terraform_fmt": {
+      "status": "PASSA",
+      "saida": ""
+    },
+    "terraform_validate": {
+      "status": "PASSA",
+      "terraform_version": "1.16.0",
+      "provider_aws": "5.100.0"
+    },
+    "terraform_test": {
+      "status": "PASSA",
+      "passed": 1,
+      "failed": 0,
+      "modo": "plan",
+      "aws": "mock_provider",
+      "minimo_terraform": "1.11"
+    },
+    "parquet_integrado": {
+      "status": "PASSA",
+      "pyarrow": "22.0.0",
+      "trusted": 28,
+      "refined": 27,
+      "inclui": [
+        "virgula",
+        "barra",
+        "aspas",
+        "NULL",
+        "zero",
+        "duplicatas",
+        "roundtrip Parquet Snappy"
+      ]
+    },
+    "sintaxe": {
+      "status": "PASSA",
+      "python": 12,
+      "bash": 16
+    },
+    "pdf": {
+      "status": "PASSA",
+      "paginas": 7,
+      "fonte": "Arial",
+      "arquivo": "parte-2/apresentacao/apresentacao-parte-2-g04.pdf",
+      "observacao": "Slide6 sinaliza validação AWS ampliada pendente."
+    }
+  },
+  "aws": {
+    "plano": "evidencias/plano-correcao-av2.json",
+    "aplicacao": "BLOQUEADA pela revisão automática antes do apply; requer autorização específica",
+    "conta": "325583868777",
+    "novos_jobs_e_aceite": "PENDENTES",
+    "destroy": "PENDENTE; bucket trusted compartilhado com AV1"
+  },
+  "entrega": {
+    "pdf": "PRONTO",
+    "main_e_tag_av2_entrega": "PENDENTES do fechamento do aceite AWS"
+  }
+}
